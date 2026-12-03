@@ -76,6 +76,8 @@ class CloudWatchClient:
                         "MetricName": "disk_used_percent",
                         "Dimensions": [
                             {"Name": "InstanceId", "Value": self.instance_id},
+                            {"Name": "device", "Value": "nvme0n1p1"},
+                            {"Name": "fstype", "Value": "ext4"},
                             {"Name": "path", "Value": "/"},
                         ],
                     },

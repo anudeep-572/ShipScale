@@ -32,7 +32,7 @@ services:
       MYSQL_USER: ${RDS_USER:-shipscale_user}
       MYSQL_PASSWORD_FILE: /run/secrets/mysql_user_password
       PRODUCT_DB_NAME: shipscale_products
-      MYSQL_AUTO_INIT: "true"
+      MYSQL_AUTO_INIT: "false"
     secrets:
       - mysql_user_password
     networks:
@@ -80,7 +80,7 @@ services:
       MYSQL_USER: ${RDS_USER:-shipscale_user}
       MYSQL_PASSWORD_FILE: /run/secrets/mysql_user_password
       ORDER_DB_NAME: shipscale_orders
-      MYSQL_AUTO_INIT: "true"
+      MYSQL_AUTO_INIT: "false"
     secrets:
       - mysql_user_password
     networks:
@@ -152,9 +152,10 @@ services:
       SWARM_STACK_NAME: shipscale
       ALLOWED_SCALE_SERVICES: product-service,order-service,frontend
       CONTROL_API_TOKEN_FILE: /run/secrets/control_api_token
-      CLOUDWATCH_ENABLED: ${CLOUDWATCH_ENABLED:-false}
+      CLOUDWATCH_ENABLED: ${CLOUDWATCH_ENABLED:-true}
       AWS_REGION: ${AWS_REGION:-us-east-1}
       CLOUDWATCH_NAMESPACE: ${CLOUDWATCH_NAMESPACE:-ShipScale/EC2}
+      APP_METRICS_NAMESPACE: ${APP_METRICS_NAMESPACE:-ShipScale/Application}
       EC2_INSTANCE_ID: ${EC2_INSTANCE_ID:-}
     secrets:
       - control_api_token

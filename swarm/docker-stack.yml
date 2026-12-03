@@ -1,57 +1,12 @@
 # =============================================================================
 # ShipScale Production Docker Swarm Stack
-# Target Cluster: 1 Manager Node + 2 Worker Nodes
+# Target Cluster: 1 Manager Node
 # Deploy: docker stack deploy -c swarm/docker-stack.yml shipscale
-# Note: Nginx reverse-proxy service (1 replica) is wired in Phase 5.
 # =============================================================================
 
 version: "3.8"
 
 services:
-  mysql:
-    image: mysql:8.4
-    environment:
-      MYSQL_ROOT_PASSWORD_FILE: /run/secrets/mysql_root_password
-      MYSQL_DATABASE: shipscale_products
-      MYSQL_USER: shipscale_user
-      MYSQL_PASSWORD_FILE: /run/secrets/mysql_user_password
-    secrets:
-      - mysql_root_password
-      - mysql_user_password
-    configs:
-      - source: product_schema
-        target: /docker-entrypoint-initdb.d/01-product-schema.sql
-      - source: order_schema
-        target: /docker-entrypoint-initdb.d/02-order-schema.sql
-      - source: grant_privileges
-        target: /docker-entrypoint-initdb.d/03-grant-privileges.sql
-    volumes:
-      - shipscale_mysql_data:/var/lib/mysql
-    networks:
-      - shipscale_overlay
-    healthcheck:
-      test: ["CMD-SHELL", "mysqladmin ping -h 127.0.0.1 -uroot -p\"$$(cat /run/secrets/mysql_root_password)\" --silent"]
-      interval: 10s
-      timeout: 5s
-      retries: 12
-      start_period: 30s
-    deploy:
-      replicas: 1
-      placement:
-        constraints:
-          - node.role == manager
-      restart_policy:
-        condition: on-failure
-        delay: 5s
-        max_attempts: 5
-        window: 60s
-      resources:
-        limits:
-          cpus: "1.0"
-          memory: 768M
-        reservations:
-          cpus: "0.25"
-          memory: 256M
 
   product-service:
     image: ${DOCKER_HUB_NAMESPACE:-shipscale}/product-service:${APP_VERSION:-1.0.0}
@@ -62,12 +17,12 @@ services:
       PRODUCT_SERVICE_PORT: 5001
       PRODUCT_SERVICE_SEED_DATA: "true"
       STORAGE_BACKEND: mysql
-      MYSQL_HOST: mysql
+      MYSQL_HOST: shipscale-db.c4lii0ce0ekh.us-east-1.rds.amazonaws.com
       MYSQL_PORT: 3306
       MYSQL_USER: shipscale_user
       MYSQL_PASSWORD_FILE: /run/secrets/mysql_user_password
       PRODUCT_DB_NAME: shipscale_products
-      MYSQL_AUTO_INIT: "true"
+      MYSQL_AUTO_INIT: "false"
     secrets:
       - mysql_user_password
     ports:
@@ -115,12 +70,12 @@ services:
       PRODUCT_SERVICE_URL: http://product-service:5001
       REQUEST_TIMEOUT_SECONDS: "3.0"
       STORAGE_BACKEND: mysql
-      MYSQL_HOST: mysql
+      MYSQL_HOST: shipscale-db.c4lii0ce0ekh.us-east-1.rds.amazonaws.com
       MYSQL_PORT: 3306
       MYSQL_USER: shipscale_user
       MYSQL_PASSWORD_FILE: /run/secrets/mysql_user_password
       ORDER_DB_NAME: shipscale_orders
-      MYSQL_AUTO_INIT: "true"
+      MYSQL_AUTO_INIT: "false"
     secrets:
       - mysql_user_password
     ports:
@@ -195,18 +150,21 @@ services:
           memory: 48M
 
   control-service:
-    image: ${DOCKER_HUB_NAMESPACE:-shipscale}/control-service:${APP_VERSION:-1.0.0}
+    image: ${DOCKER_HUB_NAMESPACE:-shipscale}/control-service:1.0.1
     environment:
       SERVICE_NAME: control-service
-      SERVICE_VERSION: ${APP_VERSION:-1.0.0}
+      SERVICE_VERSION: "1.0.1"
       SWARM_STACK_NAME: shipscale
       ALLOWED_SCALE_SERVICES: product-service,order-service,frontend
       CONTROL_API_TOKEN_FILE: /run/secrets/control_api_token
-      CLOUDWATCH_ENABLED: "false"
+      CLOUDWATCH_ENABLED: "true"
+      AWS_REGION: us-east-1
+      EC2_INSTANCE_ID: i-0f919a1307f99ba5a
+      CLOUDWATCH_NAMESPACE: ShipScale/EC2
+      APP_METRICS_NAMESPACE: ShipScale/Application
     secrets:
       - control_api_token
     volumes:
-      # Mounted strictly on Manager-only control-service; never exposed to browser
       - /var/run/docker.sock:/var/run/docker.sock
     ports:
       - target: 5003
@@ -271,8 +229,8 @@ services:
 
 networks:
   shipscale_overlay:
-    driver: overlay
-    attachable: true
+    external: true
+    name: shipscale-overlay
 
 volumes:
   shipscale_mysql_data:

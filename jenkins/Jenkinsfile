@@ -26,12 +26,12 @@ pipeline {
         )
         string(
             name: 'DOCKER_HUB_NAMESPACE',
-            defaultValue: 'shipscale',
+            defaultValue: 'anudeep572',
             description: 'Docker Hub username or organization namespace'
         )
         string(
             name: 'SWARM_MANAGER_HOST',
-            defaultValue: '',
+            defaultValue: 'ubuntu@172.31.17.241',
             description: 'Optional SSH host (ubuntu@<MANAGER_PUBLIC_IP>). Leave empty if Jenkins runs directly on the Swarm Manager.'
         )
         booleanParam(
@@ -51,6 +51,7 @@ pipeline {
             steps {
                 checkout scm
                 script {
+                    env.DEPLOY_STARTED = 'false'
                     env.GIT_SHORT = sh(
                         script: 'git rev-parse --short HEAD',
                         returnStdout: true
@@ -85,6 +86,7 @@ pipeline {
             steps {
                 sh '''
                     set -euo pipefail
+                    mkdir -p reports
                     (cd product-service && .venv/bin/pytest -v --junitxml=../reports/product-tests.xml)
                     (cd order-service   && .venv/bin/pytest -v --junitxml=../reports/order-tests.xml)
                     (cd control-service && .venv/bin/pytest -v --junitxml=../reports/control-tests.xml)
@@ -146,7 +148,7 @@ pipeline {
         stage('7. Push images to Docker Hub') {
             steps {
                 withCredentials([usernamePassword(
-                    credentialsId: 'dockerhub-credentials',
+                    credentialsId: 'dockerhub-creds',
                     usernameVariable: 'DOCKER_USER',
                     passwordVariable: 'DOCKER_PASS'
                 )]) {
@@ -168,6 +170,7 @@ pipeline {
             }
             steps {
                 script {
+                    env.DEPLOY_STARTED = 'true'
                     def stackFile = (params.DEPLOY_TARGET == 'aws-rds')
                         ? 'swarm/docker-stack.rds.yml'
                         : 'swarm/docker-stack.yml'
@@ -183,7 +186,7 @@ pipeline {
                                     set -euo pipefail
                                     scp -i "\${SSH_KEY}" -o StrictHostKeyChecking=accept-new "${stackFile}" "${params.SWARM_MANAGER_HOST}:/tmp/shipscale-stack.yml"
                                     ssh -i "\${SSH_KEY}" -o StrictHostKeyChecking=accept-new "${params.SWARM_MANAGER_HOST}" \
-                                      "DOCKER_HUB_NAMESPACE='${params.DOCKER_HUB_NAMESPACE}' APP_VERSION='${env.IMAGE_TAG}' RDS_ENDPOINT='\${RDS_ENDPOINT}' RDS_USER='\${RDS_USER}' docker stack deploy --with-registry-auth -c /tmp/shipscale-stack.yml ${env.STACK_NAME}"
+                                      "DOCKER_HUB_NAMESPACE='${params.DOCKER_HUB_NAMESPACE}' APP_VERSION='${env.IMAGE_TAG}' RDS_ENDPOINT='\${RDS_ENDPOINT}' RDS_USER='\${RDS_USER}' CLOUDWATCH_ENABLED=true AWS_REGION=us-east-1 EC2_INSTANCE_ID=i-0f919a1307f99ba5a CLOUDWATCH_NAMESPACE=ShipScale/EC2 APP_METRICS_NAMESPACE=ShipScale/Application docker stack deploy --with-registry-auth -c /tmp/shipscale-stack.yml ${env.STACK_NAME}"
                                 """
                             }
                         } else {
@@ -207,6 +210,13 @@ pipeline {
                                 set -euo pipefail
                                 export DOCKER_HUB_NAMESPACE="${params.DOCKER_HUB_NAMESPACE}"
                                 export APP_VERSION="${env.IMAGE_TAG}"
+                                export RDS_ENDPOINT
+                                export RDS_USER
+                                export CLOUDWATCH_ENABLED=true
+                                export AWS_REGION=us-east-1
+                                export EC2_INSTANCE_ID=i-0f919a1307f99ba5a
+                                export CLOUDWATCH_NAMESPACE=ShipScale/EC2
+                                export APP_METRICS_NAMESPACE=ShipScale/Application
                                 docker stack deploy --with-registry-auth -c "${stackFile}" "${env.STACK_NAME}"
                             """
                         }
@@ -261,11 +271,11 @@ pipeline {
     post {
         failure {
             script {
-                if (!params.SKIP_DEPLOY && currentBuild.currentResult == 'FAILURE') {
+                if (env.DEPLOY_STARTED == 'true' && currentBuild.currentResult == 'FAILURE') {
                     echo "Pipeline failed — initiating Docker Swarm rollback for ${env.STACK_NAME} services..."
                     def rollbackCmd = '''
                         for svc in product-service order-service frontend control-service nginx; do
-                          docker service rollback "${STACK_NAME}_${svc}" || true
+                          docker service rollback "shipscale_${svc}" || true
                         done
                     '''
                     if (params.SWARM_MANAGER_HOST?.trim()) {

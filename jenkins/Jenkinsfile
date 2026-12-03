@@ -1,0 +1,288 @@
+// =============================================================================
+// ShipScale Declarative CI/CD Pipeline (Jenkinsfile)
+// Builds, tests, versions, pushes to Docker Hub, deploys to Docker Swarm,
+// verifies health endpoints, and rolls back automatically on failure.
+// =============================================================================
+
+pipeline {
+    agent any
+
+    options {
+        buildDiscarder(logRotator(numToKeepStr: '15'))
+        disableConcurrentBuilds()
+        timestamps()
+        timeout(time: 25, unit: 'MINUTES')
+    }
+
+    triggers {
+        githubPush()
+    }
+
+    parameters {
+        choice(
+            name: 'DEPLOY_TARGET',
+            choices: ['aws-rds', 'local-swarm'],
+            description: 'Target Docker Swarm stack definition (swarm/docker-stack.rds.yml or swarm/docker-stack.yml)'
+        )
+        string(
+            name: 'DOCKER_HUB_NAMESPACE',
+            defaultValue: 'shipscale',
+            description: 'Docker Hub username or organization namespace'
+        )
+        string(
+            name: 'SWARM_MANAGER_HOST',
+            defaultValue: '',
+            description: 'Optional SSH host (ubuntu@<MANAGER_PUBLIC_IP>). Leave empty if Jenkins runs directly on the Swarm Manager.'
+        )
+        booleanParam(
+            name: 'SKIP_DEPLOY',
+            defaultValue: false,
+            description: 'Run tests and build/push images without deploying to Swarm'
+        )
+    }
+
+    environment {
+        APP_VERSION = "1.0.${env.BUILD_NUMBER}"
+        STACK_NAME  = "shipscale"
+    }
+
+    stages {
+        stage('1. Checkout') {
+            steps {
+                checkout scm
+                script {
+                    env.GIT_SHORT = sh(
+                        script: 'git rev-parse --short HEAD',
+                        returnStdout: true
+                    ).trim()
+                    env.IMAGE_TAG = "${env.APP_VERSION}-${env.GIT_SHORT}"
+                    currentBuild.displayName = "#${env.BUILD_NUMBER} (${env.IMAGE_TAG})"
+                }
+                echo "Building ShipScale version ${env.IMAGE_TAG} from branch ${env.BRANCH_NAME ?: 'main'}"
+            }
+        }
+
+        stage('2. Install dependencies') {
+            steps {
+                sh '''
+                    set -euo pipefail
+                    python3 -m venv product-service/.venv
+                    product-service/.venv/bin/pip install --upgrade pip --quiet
+                    product-service/.venv/bin/pip install -r product-service/requirements.txt --quiet
+
+                    python3 -m venv order-service/.venv
+                    order-service/.venv/bin/pip install --upgrade pip --quiet
+                    order-service/.venv/bin/pip install -r order-service/requirements.txt --quiet
+
+                    python3 -m venv control-service/.venv
+                    control-service/.venv/bin/pip install --upgrade pip --quiet
+                    control-service/.venv/bin/pip install -r control-service/requirements.txt --quiet
+                '''
+            }
+        }
+
+        stage('3. Run tests') {
+            steps {
+                sh '''
+                    set -euo pipefail
+                    (cd product-service && .venv/bin/pytest -v --junitxml=../reports/product-tests.xml)
+                    (cd order-service   && .venv/bin/pytest -v --junitxml=../reports/order-tests.xml)
+                    (cd control-service && .venv/bin/pytest -v --junitxml=../reports/control-tests.xml)
+                '''
+            }
+            post {
+                always {
+                    junit allowEmptyResults: true, testResults: 'reports/*.xml'
+                }
+            }
+        }
+
+        stage('4. Build Product Service image') {
+            steps {
+                sh '''
+                    set -euo pipefail
+                    docker build \
+                      -t "${DOCKER_HUB_NAMESPACE}/product-service:${IMAGE_TAG}" \
+                      -t "${DOCKER_HUB_NAMESPACE}/product-service:latest" \
+                      ./product-service
+                '''
+            }
+        }
+
+        stage('5. Build Order Service image') {
+            steps {
+                sh '''
+                    set -euo pipefail
+                    docker build \
+                      -t "${DOCKER_HUB_NAMESPACE}/order-service:${IMAGE_TAG}" \
+                      -t "${DOCKER_HUB_NAMESPACE}/order-service:latest" \
+                      ./order-service
+                '''
+            }
+        }
+
+        stage('6. Build Frontend, Control & Nginx images') {
+            steps {
+                sh '''
+                    set -euo pipefail
+                    docker build \
+                      -t "${DOCKER_HUB_NAMESPACE}/frontend:${IMAGE_TAG}" \
+                      -t "${DOCKER_HUB_NAMESPACE}/frontend:latest" \
+                      ./frontend
+
+                    docker build \
+                      -t "${DOCKER_HUB_NAMESPACE}/control-service:${IMAGE_TAG}" \
+                      -t "${DOCKER_HUB_NAMESPACE}/control-service:latest" \
+                      ./control-service
+
+                    docker build \
+                      -t "${DOCKER_HUB_NAMESPACE}/nginx:${IMAGE_TAG}" \
+                      -t "${DOCKER_HUB_NAMESPACE}/nginx:latest" \
+                      ./nginx
+                '''
+            }
+        }
+
+        stage('7. Push images to Docker Hub') {
+            steps {
+                withCredentials([usernamePassword(
+                    credentialsId: 'dockerhub-credentials',
+                    usernameVariable: 'DOCKER_USER',
+                    passwordVariable: 'DOCKER_PASS'
+                )]) {
+                    sh '''
+                        set -euo pipefail
+                        echo "${DOCKER_PASS}" | docker login -u "${DOCKER_USER}" --password-stdin
+                        for svc in product-service order-service frontend control-service nginx; do
+                          docker push "${DOCKER_HUB_NAMESPACE}/${svc}:${IMAGE_TAG}"
+                          docker push "${DOCKER_HUB_NAMESPACE}/${svc}:latest"
+                        done
+                    '''
+                }
+            }
+        }
+
+        stage('8. Deploy updated services to Docker Swarm') {
+            when {
+                expression { return !params.SKIP_DEPLOY }
+            }
+            steps {
+                script {
+                    def stackFile = (params.DEPLOY_TARGET == 'aws-rds')
+                        ? 'swarm/docker-stack.rds.yml'
+                        : 'swarm/docker-stack.yml'
+
+                    if (params.SWARM_MANAGER_HOST?.trim()) {
+                        if (params.DEPLOY_TARGET == 'aws-rds') {
+                            withCredentials([
+                                sshUserPrivateKey(credentialsId: 'swarm-ssh-key', keyFileVariable: 'SSH_KEY'),
+                                string(credentialsId: 'shipscale-rds-endpoint', variable: 'RDS_ENDPOINT'),
+                                string(credentialsId: 'shipscale-rds-user', variable: 'RDS_USER')
+                            ]) {
+                                sh """
+                                    set -euo pipefail
+                                    scp -i "\${SSH_KEY}" -o StrictHostKeyChecking=accept-new "${stackFile}" "${params.SWARM_MANAGER_HOST}:/tmp/shipscale-stack.yml"
+                                    ssh -i "\${SSH_KEY}" -o StrictHostKeyChecking=accept-new "${params.SWARM_MANAGER_HOST}" \
+                                      "DOCKER_HUB_NAMESPACE='${params.DOCKER_HUB_NAMESPACE}' APP_VERSION='${env.IMAGE_TAG}' RDS_ENDPOINT='\${RDS_ENDPOINT}' RDS_USER='\${RDS_USER}' docker stack deploy --with-registry-auth -c /tmp/shipscale-stack.yml ${env.STACK_NAME}"
+                                """
+                            }
+                        } else {
+                            withCredentials([
+                                sshUserPrivateKey(credentialsId: 'swarm-ssh-key', keyFileVariable: 'SSH_KEY')
+                            ]) {
+                                sh """
+                                    set -euo pipefail
+                                    scp -i "\${SSH_KEY}" -o StrictHostKeyChecking=accept-new "${stackFile}" "${params.SWARM_MANAGER_HOST}:/tmp/shipscale-stack.yml"
+                                    ssh -i "\${SSH_KEY}" -o StrictHostKeyChecking=accept-new "${params.SWARM_MANAGER_HOST}" \
+                                      "DOCKER_HUB_NAMESPACE='${params.DOCKER_HUB_NAMESPACE}' APP_VERSION='${env.IMAGE_TAG}' docker stack deploy --with-registry-auth -c /tmp/shipscale-stack.yml ${env.STACK_NAME}"
+                                """
+                            }
+                        }
+                    } else if (params.DEPLOY_TARGET == 'aws-rds') {
+                        withCredentials([
+                            string(credentialsId: 'shipscale-rds-endpoint', variable: 'RDS_ENDPOINT'),
+                            string(credentialsId: 'shipscale-rds-user', variable: 'RDS_USER')
+                        ]) {
+                            sh """
+                                set -euo pipefail
+                                export DOCKER_HUB_NAMESPACE="${params.DOCKER_HUB_NAMESPACE}"
+                                export APP_VERSION="${env.IMAGE_TAG}"
+                                docker stack deploy --with-registry-auth -c "${stackFile}" "${env.STACK_NAME}"
+                            """
+                        }
+                    } else {
+                        sh """
+                            set -euo pipefail
+                            export DOCKER_HUB_NAMESPACE="${params.DOCKER_HUB_NAMESPACE}"
+                            export APP_VERSION="${env.IMAGE_TAG}"
+                            docker stack deploy --with-registry-auth -c "${stackFile}" "${env.STACK_NAME}"
+                        """
+                    }
+                }
+            }
+        }
+
+        stage('9. Verify deployment') {
+            when {
+                expression { return !params.SKIP_DEPLOY }
+            }
+            steps {
+                script {
+                    def targetBase = params.SWARM_MANAGER_HOST?.trim()
+                        ? "http://" + params.SWARM_MANAGER_HOST.tokenize('@')[-1]
+                        : "http://127.0.0.1"
+
+                    sh """
+                        set -euo pipefail
+                        echo "Waiting for Swarm services to converge..."
+                        sleep 15
+
+                        for path in /health /health/products "/health/orders?deep=true" /products /orders; do
+                          ok=0
+                          for attempt in \$(seq 1 12); do
+                            if curl -fsS "${targetBase}\${path}" >/dev/null; then
+                              echo "Verified GET \${path}"
+                              ok=1
+                              break
+                            fi
+                            sleep 5
+                          done
+                          if [ "\$ok" -ne 1 ]; then
+                            echo "Verification failed for ${targetBase}\${path}"
+                            exit 1
+                          fi
+                        done
+                    """
+                }
+            }
+        }
+    }
+
+    post {
+        failure {
+            script {
+                if (!params.SKIP_DEPLOY && currentBuild.currentResult == 'FAILURE') {
+                    echo "Pipeline failed — initiating Docker Swarm rollback for ${env.STACK_NAME} services..."
+                    def rollbackCmd = '''
+                        for svc in product-service order-service frontend control-service nginx; do
+                          docker service rollback "${STACK_NAME}_${svc}" || true
+                        done
+                    '''
+                    if (params.SWARM_MANAGER_HOST?.trim()) {
+                        withCredentials([sshUserPrivateKey(credentialsId: 'swarm-ssh-key', keyFileVariable: 'SSH_KEY')]) {
+                            sh "ssh -i \"\${SSH_KEY}\" -o StrictHostKeyChecking=accept-new \"${params.SWARM_MANAGER_HOST}\" '${rollbackCmd}'"
+                        }
+                    } else {
+                        sh rollbackCmd
+                    }
+                }
+            }
+        }
+        always {
+            sh '''
+                docker logout || true
+                rm -rf product-service/.venv order-service/.venv control-service/.venv reports || true
+            '''
+        }
+    }
+}

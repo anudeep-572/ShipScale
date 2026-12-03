@@ -1,0 +1,228 @@
+# =============================================================================
+# ShipScale AWS Production Docker Swarm Stack (Backed by Amazon RDS MySQL 8.4)
+# Keeps local MySQL container separate from managed AWS RDS.
+#
+# Required env vars before deploying:
+#   export DOCKER_HUB_NAMESPACE=<your-dockerhub-username>
+#   export APP_VERSION=1.0.0
+#   export RDS_ENDPOINT=<your-db.xxxxxxxxxxxx.region.rds.amazonaws.com>
+#   export RDS_USER=shipscale_user
+#
+# Required Swarm secrets:
+#   mysql_user_password, control_api_token
+#
+# Deploy:
+#   docker stack deploy -c swarm/docker-stack.rds.yml shipscale
+# =============================================================================
+
+version: "3.8"
+
+services:
+  product-service:
+    image: ${DOCKER_HUB_NAMESPACE:?Set DOCKER_HUB_NAMESPACE}/product-service:${APP_VERSION:-1.0.0}
+    environment:
+      SERVICE_NAME: product-service
+      SERVICE_VERSION: ${APP_VERSION:-1.0.0}
+      PRODUCT_SERVICE_HOST: 0.0.0.0
+      PRODUCT_SERVICE_PORT: 5001
+      PRODUCT_SERVICE_SEED_DATA: "false"
+      STORAGE_BACKEND: mysql
+      MYSQL_HOST: ${RDS_ENDPOINT:?Set RDS_ENDPOINT}
+      MYSQL_PORT: 3306
+      MYSQL_USER: ${RDS_USER:-shipscale_user}
+      MYSQL_PASSWORD_FILE: /run/secrets/mysql_user_password
+      PRODUCT_DB_NAME: shipscale_products
+      MYSQL_AUTO_INIT: "true"
+    secrets:
+      - mysql_user_password
+    networks:
+      - shipscale_overlay
+    deploy:
+      replicas: 3
+      endpoint_mode: vip
+      placement:
+        preferences:
+          - spread: node.id
+      update_config:
+        parallelism: 1
+        delay: 10s
+        failure_action: rollback
+        monitor: 15s
+        order: start-first
+      rollback_config:
+        parallelism: 1
+        delay: 5s
+      restart_policy:
+        condition: on-failure
+        delay: 5s
+        max_attempts: 10
+        window: 120s
+      resources:
+        limits:
+          cpus: "0.50"
+          memory: 256M
+        reservations:
+          cpus: "0.10"
+          memory: 96M
+
+  order-service:
+    image: ${DOCKER_HUB_NAMESPACE:?Set DOCKER_HUB_NAMESPACE}/order-service:${APP_VERSION:-1.0.0}
+    environment:
+      SERVICE_NAME: order-service
+      SERVICE_VERSION: ${APP_VERSION:-1.0.0}
+      ORDER_SERVICE_HOST: 0.0.0.0
+      ORDER_SERVICE_PORT: 5002
+      PRODUCT_SERVICE_URL: http://product-service:5001
+      REQUEST_TIMEOUT_SECONDS: "3.0"
+      STORAGE_BACKEND: mysql
+      MYSQL_HOST: ${RDS_ENDPOINT:?Set RDS_ENDPOINT}
+      MYSQL_PORT: 3306
+      MYSQL_USER: ${RDS_USER:-shipscale_user}
+      MYSQL_PASSWORD_FILE: /run/secrets/mysql_user_password
+      ORDER_DB_NAME: shipscale_orders
+      MYSQL_AUTO_INIT: "true"
+    secrets:
+      - mysql_user_password
+    networks:
+      - shipscale_overlay
+    deploy:
+      replicas: 2
+      endpoint_mode: vip
+      placement:
+        preferences:
+          - spread: node.id
+      update_config:
+        parallelism: 1
+        delay: 10s
+        failure_action: rollback
+        monitor: 15s
+        order: start-first
+      rollback_config:
+        parallelism: 1
+        delay: 5s
+      restart_policy:
+        condition: on-failure
+        delay: 5s
+        max_attempts: 10
+        window: 120s
+      resources:
+        limits:
+          cpus: "0.50"
+          memory: 256M
+        reservations:
+          cpus: "0.10"
+          memory: 96M
+
+  frontend:
+    image: ${DOCKER_HUB_NAMESPACE:?Set DOCKER_HUB_NAMESPACE}/frontend:${APP_VERSION:-1.0.0}
+    networks:
+      - shipscale_overlay
+    deploy:
+      replicas: 2
+      endpoint_mode: vip
+      placement:
+        preferences:
+          - spread: node.id
+      update_config:
+        parallelism: 1
+        delay: 5s
+        failure_action: rollback
+        order: start-first
+      rollback_config:
+        parallelism: 1
+        delay: 5s
+      restart_policy:
+        condition: on-failure
+        delay: 5s
+        max_attempts: 10
+        window: 120s
+      resources:
+        limits:
+          cpus: "0.25"
+          memory: 128M
+        reservations:
+          cpus: "0.05"
+          memory: 48M
+
+  control-service:
+    image: ${DOCKER_HUB_NAMESPACE:?Set DOCKER_HUB_NAMESPACE}/control-service:${APP_VERSION:-1.0.0}
+    environment:
+      SERVICE_NAME: control-service
+      SERVICE_VERSION: ${APP_VERSION:-1.0.0}
+      SWARM_STACK_NAME: shipscale
+      ALLOWED_SCALE_SERVICES: product-service,order-service,frontend
+      CONTROL_API_TOKEN_FILE: /run/secrets/control_api_token
+      CLOUDWATCH_ENABLED: ${CLOUDWATCH_ENABLED:-false}
+      AWS_REGION: ${AWS_REGION:-us-east-1}
+      CLOUDWATCH_NAMESPACE: ${CLOUDWATCH_NAMESPACE:-ShipScale/EC2}
+      EC2_INSTANCE_ID: ${EC2_INSTANCE_ID:-}
+    secrets:
+      - control_api_token
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock
+    networks:
+      - shipscale_overlay
+    deploy:
+      replicas: 1
+      placement:
+        constraints:
+          - node.role == manager
+      restart_policy:
+        condition: on-failure
+        delay: 5s
+        max_attempts: 10
+        window: 120s
+      resources:
+        limits:
+          cpus: "0.25"
+          memory: 192M
+        reservations:
+          cpus: "0.05"
+          memory: 64M
+
+  nginx:
+    image: ${DOCKER_HUB_NAMESPACE:?Set DOCKER_HUB_NAMESPACE}/nginx:${APP_VERSION:-1.0.0}
+    ports:
+      - target: 80
+        published: 80
+        protocol: tcp
+        mode: ingress
+    networks:
+      - shipscale_overlay
+    deploy:
+      replicas: 1
+      endpoint_mode: vip
+      placement:
+        constraints:
+          - node.role == manager
+      update_config:
+        parallelism: 1
+        delay: 5s
+        failure_action: rollback
+        order: start-first
+      rollback_config:
+        parallelism: 1
+        delay: 5s
+      restart_policy:
+        condition: on-failure
+        delay: 5s
+        max_attempts: 10
+        window: 120s
+      resources:
+        limits:
+          cpus: "0.25"
+          memory: 128M
+        reservations:
+          cpus: "0.05"
+          memory: 32M
+
+networks:
+  shipscale_overlay:
+    driver: overlay
+    attachable: true
+
+secrets:
+  mysql_user_password:
+    external: true
+  control_api_token:
+    external: true

@@ -1,0 +1,737 @@
+<!DOCTYPE html>
+<html lang="en" data-bs-theme="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>ShipScale — Containerized Microservice Control Plane</title>
+  <meta name="description" content="ShipScale DevOps control plane for microservice catalog, order orchestration, Docker Swarm scaling, and live telemetry." />
+  <meta name="theme-color" content="#090A0D" />
+
+  <!-- Fonts: Space Grotesk (headings), Plus Jakarta Sans (UI/tables), JetBrains Mono (IDs/metrics) -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600&family=Plus+Jakarta+Sans:wght@400;500;600;700&family=Space+Grotesk:wght@500;600;700&display=swap" rel="stylesheet" />
+
+  <!-- Bootstrap 5.3 -->
+  <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet" integrity="sha384-QWTKZyjpPEjISv5WaRU9OFeRpok6YctnYmDr5pNlyT2bRjXh0JMhjY6hW+ALEwIH" crossorigin="anonymous" />
+
+  <!-- Custom Control Plane Styles -->
+  <link rel="stylesheet" href="css/dashboard.css" />
+</head>
+<body>
+  <a href="#mainContent" class="skip-link">Skip to main workspace</a>
+
+  <div class="app-shell">
+    <!-- Mobile Sidebar Backdrop -->
+    <div id="sidebarBackdrop" class="sidebar-backdrop" aria-hidden="true"></div>
+
+    <!-- Left Navigation Sidebar -->
+    <aside id="sidebar" class="app-sidebar" aria-label="Primary navigation">
+      <div class="sidebar-brand">
+        <a href="#overview" class="brand-lockup" data-nav="overview">
+          <svg class="brand-mark" width="28" height="28" viewBox="0 0 28 28" fill="none" aria-hidden="true">
+            <rect x="2" y="2" width="24" height="24" rx="6" fill="#181B22" stroke="#323846" stroke-width="1.5" />
+            <rect x="6.5" y="15.5" width="6" height="6" rx="1.2" fill="#FACC15" />
+            <rect x="15.5" y="15.5" width="6" height="6" rx="1.2" fill="#323846" />
+            <rect x="6.5" y="6.5" width="6" height="6" rx="1.2" fill="#323846" />
+            <path d="M15.5 11.5L21.5 6.5M21.5 6.5H17M21.5 6.5V11" stroke="#FACC15" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" />
+          </svg>
+          <div>
+            <span class="brand-name">ShipScale</span>
+            <span class="brand-sub">Control Plane</span>
+          </div>
+        </a>
+        <button id="closeSidebarBtn" class="btn-icon d-lg-none" type="button" aria-label="Close navigation">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M18 6 6 18M6 6l12 12"/></svg>
+        </button>
+      </div>
+
+      <nav class="sidebar-nav" role="navigation">
+        <div class="nav-group-label">Operations</div>
+        <a href="#overview" class="nav-item active" data-view="overview">
+          <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="9" rx="1.5"/><rect x="14" y="3" width="7" height="5" rx="1.5"/><rect x="14" y="12" width="7" height="9" rx="1.5"/><rect x="3" y="16" width="7" height="5" rx="1.5"/></svg>
+          <span>Overview</span>
+        </a>
+        <a href="#products" class="nav-item" data-view="products">
+          <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="m7.5 4.27 9 5.15"/><path d="M21 8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16Z"/><path d="m3.3 7 8.7 5 8.7-5"/><path d="M12 22V12"/></svg>
+          <span>Products</span>
+        </a>
+        <a href="#orders" class="nav-item" data-view="orders">
+          <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"/><rect x="8" y="2" width="8" height="4" rx="1"/><path d="M9 12h6"/><path d="M9 16h6"/></svg>
+          <span>Orders</span>
+        </a>
+
+        <div class="nav-group-label mt-3">Cluster &amp; Runtime</div>
+        <a href="#services" class="nav-item" data-view="services">
+          <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="4" width="20" height="6" rx="2"/><rect x="2" y="14" width="20" height="6" rx="2"/><path d="M6 7h.01M6 17h.01"/></svg>
+          <span>Services</span>
+        </a>
+        <a href="#infrastructure" class="nav-item" data-view="infrastructure">
+          <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="2" width="8" height="8" rx="1.5"/><rect x="14" y="2" width="8" height="8" rx="1.5"/><rect x="8" y="14" width="8" height="8" rx="1.5"/><path d="M6 10v2a2 2 0 0 0 2 2h8a2 2 0 0 0 2-2v-2"/><path d="M12 14v0"/></svg>
+          <span>Infrastructure</span>
+        </a>
+        <a href="#scaling" class="nav-item" data-view="scaling">
+          <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M21 3h-6m6 0v6m0-6-7 7"/><path d="M3 21h6m-6 0v-6m0 6 7-7"/></svg>
+          <span>Scaling</span>
+        </a>
+        <a href="#monitoring" class="nav-item" data-view="monitoring">
+          <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12h4l3-8 4 16 3-8h4"/></svg>
+          <span>Monitoring</span>
+        </a>
+
+        <div class="nav-group-label mt-3">System</div>
+        <a href="#settings" class="nav-item" data-view="settings">
+          <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1Z"/></svg>
+          <span>Settings</span>
+        </a>
+      </nav>
+
+      <div class="sidebar-footer">
+        <div class="env-pill">
+          <span class="status-dot" id="globalStatusDot"></span>
+          <div>
+            <div class="env-title" id="globalStatusText">Checking services…</div>
+            <div class="env-meta mono" id="globalLastSync">—</div>
+          </div>
+        </div>
+      </div>
+    </aside>
+
+    <!-- Main Workspace -->
+    <div class="app-main">
+      <!-- Top Control Bar -->
+      <header class="topbar">
+        <div class="topbar-left">
+          <button id="openSidebarBtn" class="btn-icon d-lg-none" type="button" aria-label="Open navigation">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><line x1="3" y1="6" x2="21" y2="6"/><line x1="3" y1="12" x2="21" y2="12"/><line x1="3" y1="18" x2="21" y2="18"/></svg>
+          </button>
+          <div>
+            <h1 class="page-title" id="pageTitle">Overview</h1>
+            <p class="page-subtitle" id="pageSubtitle">Cluster health, microservice throughput, and live inventory summary</p>
+          </div>
+        </div>
+        <div class="topbar-actions">
+          <span class="mode-badge mono" id="clusterModeBadge">MODE: LOCAL</span>
+          <button id="refreshNowBtn" class="btn btn-surface btn-sm" type="button">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a9 9 0 1 1-9-9c2.52 0 4.93 1 6.74 2.74L21 8"/><path d="M21 3v5h-5"/></svg>
+            <span>Refresh</span>
+          </button>
+          <button id="quickOrderBtn" class="btn btn-accent btn-sm" type="button">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 5v14M5 12h14"/></svg>
+            <span>New Order</span>
+          </button>
+        </div>
+      </header>
+
+      <main id="mainContent" class="workspace-content">
+        <!-- ===================== VIEW 1: OVERVIEW ===================== -->
+        <section id="view-overview" class="view-panel active" aria-labelledby="pageTitle">
+          <div class="kpi-grid mb-4">
+            <article class="kpi-card">
+              <div class="kpi-label">Total Products</div>
+              <div class="kpi-value mono" id="kpiTotalProducts">—</div>
+              <div class="kpi-foot" id="kpiProductStockNote">Loading catalog…</div>
+            </article>
+            <article class="kpi-card">
+              <div class="kpi-label">Total Orders</div>
+              <div class="kpi-value mono" id="kpiTotalOrders">—</div>
+              <div class="kpi-foot" id="kpiOrderVolumeNote">Loading orders…</div>
+            </article>
+            <article class="kpi-card">
+              <div class="kpi-label">Running Services</div>
+              <div class="kpi-value mono" id="kpiRunningServices">—</div>
+              <div class="kpi-foot" id="kpiAvailabilityNote">Availability: —</div>
+            </article>
+            <article class="kpi-card">
+              <div class="kpi-label">Container Replicas</div>
+              <div class="kpi-value mono" id="kpiTotalReplicas">—</div>
+              <div class="kpi-foot" id="kpiReplicasNote">Probing instances…</div>
+            </article>
+            <article class="kpi-card">
+              <div class="kpi-label">CPU Utilization</div>
+              <div class="kpi-value mono text-muted-val" id="kpiCpuUsage">N/A</div>
+              <div class="kpi-foot" id="kpiCpuNote">CloudWatch not configured</div>
+            </article>
+            <article class="kpi-card">
+              <div class="kpi-label">Memory Utilization</div>
+              <div class="kpi-value mono text-muted-val" id="kpiMemoryUsage">N/A</div>
+              <div class="kpi-foot" id="kpiMemoryNote">CloudWatch not configured</div>
+            </article>
+          </div>
+
+          <div class="row g-3">
+            <div class="col-12 col-xl-6">
+              <div class="panel-card">
+                <div class="panel-header">
+                  <div>
+                    <h2 class="panel-title">API Request Traffic</h2>
+                    <span class="panel-meta">Live cumulative requests sampled from Product &amp; Order `/health`</span>
+                  </div>
+                  <span class="badge-chip badge-live">Live API</span>
+                </div>
+                <div class="chart-wrap">
+                  <canvas id="trafficChart"></canvas>
+                </div>
+              </div>
+            </div>
+            <div class="col-12 col-xl-6">
+              <div class="panel-card">
+                <div class="panel-header">
+                  <div>
+                    <h2 class="panel-title">Service Replica &amp; Catalog Distribution</h2>
+                    <span class="panel-meta">Live stock units by product &amp; detected service instances</span>
+                  </div>
+                  <span class="badge-chip badge-live">Live API</span>
+                </div>
+                <div class="chart-wrap">
+                  <canvas id="distributionChart"></canvas>
+                </div>
+              </div>
+            </div>
+            <div class="col-12 col-xl-6">
+              <div class="panel-card">
+                <div class="panel-header">
+                  <div>
+                    <h2 class="panel-title">EC2 CPU Utilization (%)</h2>
+                    <span class="panel-meta">Amazon CloudWatch metric stream</span>
+                  </div>
+                  <span class="badge-chip badge-unavail" id="cpuChartBadge">Unavailable</span>
+                </div>
+                <div class="chart-wrap chart-with-overlay">
+                  <canvas id="overviewCpuChart"></canvas>
+                  <div class="unavailable-overlay" id="overviewCpuOverlay">
+                    <div class="unavail-title">CloudWatch Telemetry Unavailable</div>
+                    <p>Configure CloudWatch Agent &amp; Control Plane URL in Settings (Phase 8) to stream live EC2 CPU metrics.</p>
+                  </div>
+                </div>
+              </div>
+            </div>
+            <div class="col-12 col-xl-6">
+              <div class="panel-card">
+                <div class="panel-header">
+                  <div>
+                    <h2 class="panel-title">Host Memory Utilization (%)</h2>
+                    <span class="panel-meta">CloudWatch Agent `mem_used_percent`</span>
+                  </div>
+                  <span class="badge-chip badge-unavail" id="memChartBadge">Unavailable</span>
+                </div>
+                <div class="chart-wrap chart-with-overlay">
+                  <canvas id="overviewMemChart"></canvas>
+                  <div class="unavailable-overlay" id="overviewMemOverlay">
+                    <div class="unavail-title">CloudWatch Telemetry Unavailable</div>
+                    <p>Host memory metrics are never fabricated. Connect AWS CloudWatch in Phase 8 to populate this chart.</p>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- ===================== VIEW 2: PRODUCTS ===================== -->
+        <section id="view-products" class="view-panel" hidden>
+          <div class="panel-card">
+            <div class="toolbar-row">
+              <div class="d-flex flex-wrap gap-2 align-items-center flex-grow-1">
+                <div class="search-box">
+                  <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>
+                  <input id="productSearchInput" type="search" class="form-control form-control-sm" placeholder="Search products by name or description…" />
+                </div>
+                <div class="form-check form-switch mb-0 ms-1">
+                  <input class="form-check-input" type="checkbox" role="switch" id="inStockOnlySwitch" />
+                  <label class="form-check-label small text-secondary" for="inStockOnlySwitch">In stock only</label>
+                </div>
+              </div>
+              <button id="openAddProductBtn" class="btn btn-accent btn-sm" type="button">
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 5v14M5 12h14"/></svg>
+                <span>Add Product</span>
+              </button>
+            </div>
+
+            <div class="table-responsive">
+              <table class="table table-dark-custom align-middle mb-0">
+                <thead>
+                  <tr>
+                    <th style="width: 72px;">ID</th>
+                    <th>Product</th>
+                    <th class="text-end">Price</th>
+                    <th class="text-end">Stock</th>
+                    <th>Status</th>
+                    <th>Created</th>
+                    <th class="text-end" style="width: 190px;">Actions</th>
+                  </tr>
+                </thead>
+                <tbody id="productsTableBody">
+                  <tr><td colspan="7" class="empty-cell">Loading products from Product Service…</td></tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </section>
+
+        <!-- ===================== VIEW 3: ORDERS ===================== -->
+        <section id="view-orders" class="view-panel" hidden>
+          <div class="panel-card">
+            <div class="toolbar-row">
+              <div class="d-flex flex-wrap gap-2 align-items-center">
+                <label for="orderStatusFilter" class="small text-secondary mb-0">Filter status:</label>
+                <select id="orderStatusFilter" class="form-select form-select-sm w-auto">
+                  <option value="">All Statuses</option>
+                  <option value="CONFIRMED">CONFIRMED</option>
+                  <option value="PROCESSING">PROCESSING</option>
+                  <option value="SHIPPED">SHIPPED</option>
+                  <option value="DELIVERED">DELIVERED</option>
+                  <option value="CANCELLED">CANCELLED</option>
+                </select>
+              </div>
+              <button id="openCreateOrderBtn" class="btn btn-accent btn-sm" type="button">
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 5v14M5 12h14"/></svg>
+                <span>Create Order</span>
+              </button>
+            </div>
+
+            <div class="table-responsive">
+              <table class="table table-dark-custom align-middle mb-0">
+                <thead>
+                  <tr>
+                    <th style="width: 72px;">Order</th>
+                    <th>Product</th>
+                    <th class="text-end">Unit Price</th>
+                    <th class="text-end">Qty</th>
+                    <th class="text-end">Total</th>
+                    <th>Status</th>
+                    <th>Created</th>
+                    <th class="text-end" style="width: 240px;">Actions</th>
+                  </tr>
+                </thead>
+                <tbody id="ordersTableBody">
+                  <tr><td colspan="8" class="empty-cell">Loading orders from Order Service…</td></tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </section>
+
+        <!-- ===================== VIEW 4: SERVICES ===================== -->
+        <section id="view-services" class="view-panel" hidden>
+          <div class="row g-3" id="servicesCardsGrid">
+            <div class="col-12 col-lg-6">
+              <article class="panel-card h-100" id="productServiceCard">
+                <div class="panel-header">
+                  <div>
+                    <h2 class="panel-title">Product Service</h2>
+                    <span class="panel-meta mono" id="psEndpointMeta">http://localhost:5001</span>
+                  </div>
+                  <span class="status-pill status-pending" id="psHealthBadge">Probing…</span>
+                </div>
+                <dl class="spec-grid">
+                  <div><dt>Container / Instance ID</dt><dd class="mono" id="psInstanceId">—</dd></div>
+                  <div><dt>Version</dt><dd class="mono" id="psVersion">—</dd></div>
+                  <div><dt>Storage Backend</dt><dd class="mono" id="psStorage">—</dd></div>
+                  <div><dt>Replicas Observed</dt><dd class="mono" id="psReplicas">—</dd></div>
+                  <div><dt>Requests / Errors</dt><dd class="mono" id="psRequests">—</dd></div>
+                  <div><dt>Avg Latency</dt><dd class="mono" id="psLatency">—</dd></div>
+                </dl>
+              </article>
+            </div>
+            <div class="col-12 col-lg-6">
+              <article class="panel-card h-100" id="orderServiceCard">
+                <div class="panel-header">
+                  <div>
+                    <h2 class="panel-title">Order Service</h2>
+                    <span class="panel-meta mono" id="osEndpointMeta">http://localhost:5002</span>
+                  </div>
+                  <span class="status-pill status-pending" id="osHealthBadge">Probing…</span>
+                </div>
+                <dl class="spec-grid">
+                  <div><dt>Container / Instance ID</dt><dd class="mono" id="osInstanceId">—</dd></div>
+                  <div><dt>Version</dt><dd class="mono" id="osVersion">—</dd></div>
+                  <div><dt>Storage Backend</dt><dd class="mono" id="osStorage">—</dd></div>
+                  <div><dt>Upstream Product API</dt><dd class="mono" id="osUpstream">—</dd></div>
+                  <div><dt>Requests / Errors</dt><dd class="mono" id="osRequests">—</dd></div>
+                  <div><dt>Avg Latency</dt><dd class="mono" id="osLatency">—</dd></div>
+                </dl>
+              </article>
+            </div>
+          </div>
+
+          <div class="panel-card mt-3">
+            <div class="panel-header">
+              <div>
+                <h2 class="panel-title">Observed Instance Identifiers</h2>
+                <span class="panel-meta">Tracks distinct container hostnames seen across `/health` responses (demonstrates Swarm load balancing in Phase 5)</span>
+              </div>
+              <button id="probeInstancesBtn" class="btn btn-surface btn-sm" type="button">Probe 5x</button>
+            </div>
+            <div class="table-responsive">
+              <table class="table table-dark-custom align-middle mb-0">
+                <thead>
+                  <tr>
+                    <th>Service</th>
+                    <th>Instance ID (`X-Service-Instance`)</th>
+                    <th>Status</th>
+                    <th>Storage</th>
+                    <th class="text-end">Hits Seen</th>
+                  </tr>
+                </thead>
+                <tbody id="instancesTableBody">
+                  <tr><td colspan="5" class="empty-cell">No probes recorded yet.</td></tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </section>
+
+        <!-- ===================== VIEW 5: INFRASTRUCTURE ===================== -->
+        <section id="view-infrastructure" class="view-panel" hidden>
+          <div class="notice-banner mb-3" id="infraUnavailableBanner">
+            <div>
+              <strong>Docker Swarm Control Plane Not Connected</strong>
+              <p class="mb-0">Currently running in Local Single-Host mode. Live Swarm node telemetry appears automatically once the Swarm Control Plane endpoint is deployed (Phase 4) and configured in <a href="#settings" data-view-jump="settings">Settings</a>.</p>
+            </div>
+          </div>
+
+          <div class="panel-card">
+            <div class="panel-header">
+              <div>
+                <h2 class="panel-title">Docker Swarm Cluster Nodes</h2>
+                <span class="panel-meta">Target architecture: 1 Manager + 2 Worker Nodes</span>
+              </div>
+              <span class="badge-chip badge-unavail" id="infraStatusChip">Unavailable</span>
+            </div>
+            <div class="table-responsive">
+              <table class="table table-dark-custom align-middle mb-0">
+                <thead>
+                  <tr>
+                    <th>Node ID</th>
+                    <th>Hostname</th>
+                    <th>Role</th>
+                    <th>Availability</th>
+                    <th>Manager Status</th>
+                    <th>Running Tasks</th>
+                  </tr>
+                </thead>
+                <tbody id="swarmNodesTableBody">
+                  <tr>
+                    <td colspan="6" class="empty-cell">
+                      Swarm cluster API not configured. Deploy the Phase 4 Swarm stack or set a Control Plane URL in Settings to inspect live Manager &amp; Worker nodes.
+                    </td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </section>
+
+        <!-- ===================== VIEW 6: SCALING ===================== -->
+        <section id="view-scaling" class="view-panel" hidden>
+          <div class="notice-banner mb-3" id="scalingUnavailableBanner">
+            <div>
+              <strong>Secure Backend Scaling Gateway Required</strong>
+              <p class="mb-0">The browser never accesses the Docker socket directly. Scale operations send authenticated requests to the Swarm Control Plane API configured in <a href="#settings" data-view-jump="settings">Settings</a>.</p>
+            </div>
+          </div>
+
+          <div class="row g-3">
+            <div class="col-12 col-lg-5">
+              <div class="panel-card h-100">
+                <div class="panel-header">
+                  <div>
+                    <h2 class="panel-title">Replica Scaling Controls</h2>
+                    <span class="panel-meta">Adjust horizontal service replicas</span>
+                  </div>
+                </div>
+                <form id="scalingForm" class="d-flex flex-column gap-3">
+                  <div>
+                    <label for="scaleServiceSelect" class="form-label small text-secondary">Target Microservice</label>
+                    <select id="scaleServiceSelect" class="form-select">
+                      <option value="product-service">shipscale_product-service</option>
+                      <option value="order-service">shipscale_order-service</option>
+                      <option value="frontend">shipscale_frontend</option>
+                    </select>
+                  </div>
+                  <div class="replica-counter-box">
+                    <div>
+                      <span class="small text-secondary d-block">Current Replicas</span>
+                      <span class="replica-num mono" id="currentReplicaCount">—</span>
+                    </div>
+                    <div class="text-end">
+                      <span class="small text-secondary d-block">Desired Replicas</span>
+                      <div class="d-flex align-items-center gap-2 mt-1">
+                        <button type="button" id="scaleDownBtn" class="btn btn-surface btn-sm" aria-label="Decrease replicas">−1</button>
+                        <input type="number" id="desiredReplicaInput" class="form-control form-control-sm text-center mono" style="width: 72px;" min="1" max="10" value="3" />
+                        <button type="button" id="scaleUpBtn" class="btn btn-surface btn-sm" aria-label="Increase replicas">+1</button>
+                      </div>
+                    </div>
+                  </div>
+                  <button type="submit" id="applyScaleBtn" class="btn btn-accent w-100">Apply Replica Count</button>
+                </form>
+              </div>
+            </div>
+
+            <div class="col-12 col-lg-7">
+              <div class="panel-card h-100">
+                <div class="panel-header">
+                  <div>
+                    <h2 class="panel-title">Scaling Activity Log</h2>
+                    <span class="panel-meta">History of scaling operations &amp; control-plane responses</span>
+                  </div>
+                </div>
+                <div class="table-responsive">
+                  <table class="table table-dark-custom align-middle mb-0">
+                    <thead>
+                      <tr>
+                        <th>Timestamp</th>
+                        <th>Service</th>
+                        <th>Requested</th>
+                        <th>Outcome</th>
+                      </tr>
+                    </thead>
+                    <tbody id="scalingHistoryBody">
+                      <tr><td colspan="4" class="empty-cell">No scaling events recorded in this session.</td></tr>
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- ===================== VIEW 7: MONITORING ===================== -->
+        <section id="view-monitoring" class="view-panel" hidden>
+          <div class="kpi-grid mb-4">
+            <article class="kpi-card">
+              <div class="kpi-label">API Avg Response Time</div>
+              <div class="kpi-value mono" id="monAvgLatency">—</div>
+              <div class="kpi-foot">Live from `/health` telemetry</div>
+            </article>
+            <article class="kpi-card">
+              <div class="kpi-label">Total API Requests</div>
+              <div class="kpi-value mono" id="monTotalRequests">—</div>
+              <div class="kpi-foot">Product + Order services</div>
+            </article>
+            <article class="kpi-card">
+              <div class="kpi-label">API Error Count</div>
+              <div class="kpi-value mono" id="monErrorCount">—</div>
+              <div class="kpi-foot">HTTP 4xx &amp; 5xx responses</div>
+            </article>
+            <article class="kpi-card">
+              <div class="kpi-label">AWS CloudWatch Status</div>
+              <div class="kpi-value mono text-muted-val" id="monCloudWatchState">Offline</div>
+              <div class="kpi-foot">Requires Phase 8 configuration</div>
+            </article>
+          </div>
+
+          <div class="row g-3">
+            <div class="col-12 col-xl-7">
+              <div class="panel-card">
+                <div class="panel-header">
+                  <div>
+                    <h2 class="panel-title">Live Microservice Response Latency (ms)</h2>
+                    <span class="panel-meta">Measured in real time from browser health probes</span>
+                  </div>
+                  <span class="badge-chip badge-live">Live API</span>
+                </div>
+                <div class="chart-wrap">
+                  <canvas id="latencyChart"></canvas>
+                </div>
+              </div>
+            </div>
+            <div class="col-12 col-xl-5">
+              <div class="panel-card h-100">
+                <div class="panel-header">
+                  <div>
+                    <h2 class="panel-title">Infrastructure Metrics (CloudWatch)</h2>
+                    <span class="panel-meta">EC2 / RDS / Disk / Network telemetry</span>
+                  </div>
+                  <span class="badge-chip badge-unavail">Not Configured</span>
+                </div>
+                <dl class="spec-grid">
+                  <div><dt>EC2 CPU Utilization</dt><dd class="mono text-muted-val" id="cwCpuVal">Unavailable</dd></div>
+                  <div><dt>RAM Usage (Agent)</dt><dd class="mono text-muted-val" id="cwRamVal">Unavailable</dd></div>
+                  <div><dt>Disk Utilization</dt><dd class="mono text-muted-val" id="cwDiskVal">Unavailable</dd></div>
+                  <div><dt>Network In / Out</dt><dd class="mono text-muted-val" id="cwNetVal">Unavailable</dd></div>
+                </dl>
+                <p class="small text-secondary mt-3 mb-0">
+                  ShipScale strictly separates verified API metrics from unconfigured infrastructure streams. Complete Phase 8 (CloudWatch Agent &amp; IAM Role) to stream live EC2/RDS metrics here.
+                </p>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- ===================== VIEW 8: SETTINGS ===================== -->
+        <section id="view-settings" class="view-panel" hidden>
+          <div class="row g-3">
+            <div class="col-12 col-lg-7">
+              <div class="panel-card">
+                <div class="panel-header">
+                  <div>
+                    <h2 class="panel-title">Endpoint &amp; Polling Configuration</h2>
+                    <span class="panel-meta">Configure microservice endpoints for local dev or Nginx reverse proxy</span>
+                  </div>
+                </div>
+                <form id="settingsForm" class="d-flex flex-column gap-3">
+                  <div>
+                    <label for="settingProductUrl" class="form-label small text-secondary">Product Service Base URL</label>
+                    <input id="settingProductUrl" type="url" class="form-control mono" required />
+                    <div class="form-text">Local dev: <code>http://localhost:5001</code> · Behind Nginx: same-origin root (leave blank or origin)</div>
+                  </div>
+                  <div>
+                    <label for="settingOrderUrl" class="form-label small text-secondary">Order Service Base URL</label>
+                    <input id="settingOrderUrl" type="url" class="form-control mono" required />
+                    <div class="form-text">Local dev: <code>http://localhost:5002</code></div>
+                  </div>
+                  <div>
+                    <label for="settingControlUrl" class="form-label small text-secondary">Swarm &amp; CloudWatch Control Plane URL (Optional)</label>
+                    <input id="settingControlUrl" type="url" class="form-control mono" placeholder="http://localhost:5003 (Phase 4 / Phase 8)" />
+                  </div>
+                  <div>
+                    <label for="settingControlToken" class="form-label small text-secondary">Control Plane API Token (Session Only)</label>
+                    <input id="settingControlToken" type="password" class="form-control mono" placeholder="Stored in sessionStorage only — never persisted" autocomplete="off" />
+                  </div>
+                  <div>
+                    <label for="settingPollInterval" class="form-label small text-secondary">Telemetry Auto-Refresh</label>
+                    <select id="settingPollInterval" class="form-select">
+                      <option value="0">Manual refresh only</option>
+                      <option value="5000">Every 5 seconds</option>
+                      <option value="10000" selected>Every 10 seconds</option>
+                      <option value="30000">Every 30 seconds</option>
+                    </select>
+                  </div>
+                  <div class="d-flex flex-wrap gap-2 pt-2">
+                    <button type="submit" class="btn btn-accent">Save Settings</button>
+                    <button type="button" id="resetSettingsBtn" class="btn btn-surface">Reset Defaults</button>
+                    <button type="button" id="testConnectionsBtn" class="btn btn-surface">Test Connections</button>
+                  </div>
+                </form>
+              </div>
+            </div>
+            <div class="col-12 col-lg-5">
+              <div class="panel-card h-100">
+                <div class="panel-header">
+                  <div>
+                    <h2 class="panel-title">Architecture Diagnostics</h2>
+                    <span class="panel-meta">Active runtime environment summary</span>
+                  </div>
+                </div>
+                <dl class="spec-grid">
+                  <div><dt>Frontend Origin</dt><dd class="mono" id="diagOrigin">—</dd></div>
+                  <div><dt>Routing Mode</dt><dd class="mono" id="diagMode">—</dd></div>
+                  <div><dt>Product DB Engine</dt><dd class="mono" id="diagProductDb">—</dd></div>
+                  <div><dt>Order DB Engine</dt><dd class="mono" id="diagOrderDb">—</dd></div>
+                </dl>
+              </div>
+            </div>
+          </div>
+        </section>
+      </main>
+    </div>
+  </div>
+
+  <!-- ===================== MODALS ===================== -->
+  <!-- Product Add/Edit Modal -->
+  <div class="modal fade" id="productModal" tabindex="-1" aria-labelledby="productModalTitle" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+      <div class="modal-content modal-dark">
+        <div class="modal-header">
+          <h2 class="modal-title h5" id="productModalTitle">Add Product</h2>
+          <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Close"></button>
+        </div>
+        <form id="productForm">
+          <div class="modal-body d-flex flex-column gap-3">
+            <input type="hidden" id="productIdInput" />
+            <div>
+              <label for="productNameInput" class="form-label small text-secondary">Product Name</label>
+              <input id="productNameInput" type="text" class="form-control" maxlength="120" required placeholder="e.g. Edge Compute Node X1" />
+            </div>
+            <div>
+              <label for="productDescInput" class="form-label small text-secondary">Description</label>
+              <textarea id="productDescInput" class="form-control" rows="2" maxlength="1000" placeholder="Hardware specs or service role…"></textarea>
+            </div>
+            <div class="row g-2">
+              <div class="col-6">
+                <label for="productPriceInput" class="form-label small text-secondary">Price (USD)</label>
+                <input id="productPriceInput" type="number" step="0.01" min="0.01" class="form-control mono" required placeholder="199.00" />
+              </div>
+              <div class="col-6">
+                <label for="productStockInput" class="form-label small text-secondary">Stock Quantity</label>
+                <input id="productStockInput" type="number" min="0" step="1" class="form-control mono" required placeholder="10" />
+              </div>
+            </div>
+            <div id="productFormError" class="alert alert-danger py-2 small mb-0 d-none" role="alert"></div>
+          </div>
+          <div class="modal-footer">
+            <button type="button" class="btn btn-surface" data-bs-dismiss="modal">Cancel</button>
+            <button type="submit" id="saveProductBtn" class="btn btn-accent">Save Product</button>
+          </div>
+        </form>
+      </div>
+    </div>
+  </div>
+
+  <!-- Create Order Modal -->
+  <div class="modal fade" id="orderModal" tabindex="-1" aria-labelledby="orderModalTitle" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+      <div class="modal-content modal-dark">
+        <div class="modal-header">
+          <h2 class="modal-title h5" id="orderModalTitle">Create Order</h2>
+          <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Close"></button>
+        </div>
+        <form id="orderForm">
+          <div class="modal-body d-flex flex-column gap-3">
+            <div>
+              <label for="orderProductSelect" class="form-label small text-secondary">Select Product</label>
+              <select id="orderProductSelect" class="form-select" required></select>
+            </div>
+            <div class="row g-2 align-items-end">
+              <div class="col-6">
+                <label for="orderQuantityInput" class="form-label small text-secondary">Quantity</label>
+                <input id="orderQuantityInput" type="number" min="1" step="1" value="1" class="form-control mono" required />
+              </div>
+              <div class="col-6">
+                <div class="summary-preview">
+                  <span class="small text-secondary d-block">Estimated Total</span>
+                  <span class="mono fw-semibold" id="orderTotalPreview">$0.00</span>
+                </div>
+              </div>
+            </div>
+            <div id="orderFormError" class="alert alert-danger py-2 small mb-0 d-none" role="alert"></div>
+          </div>
+          <div class="modal-footer">
+            <button type="button" class="btn btn-surface" data-bs-dismiss="modal">Cancel</button>
+            <button type="submit" id="submitOrderBtn" class="btn btn-accent">Place Order</button>
+          </div>
+        </form>
+      </div>
+    </div>
+  </div>
+
+  <!-- Order Details Modal -->
+  <div class="modal fade" id="orderDetailsModal" tabindex="-1" aria-labelledby="orderDetailsTitle" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+      <div class="modal-content modal-dark">
+        <div class="modal-header">
+          <h2 class="modal-title h5" id="orderDetailsTitle">Order Details</h2>
+          <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Close"></button>
+        </div>
+        <div class="modal-body">
+          <dl class="spec-grid" id="orderDetailsBody"></dl>
+        </div>
+        <div class="modal-footer">
+          <button type="button" class="btn btn-surface" data-bs-dismiss="modal">Close</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Toast Container -->
+  <div class="toast-container position-fixed bottom-0 end-0 p-3" id="toastContainer" aria-live="polite" aria-atomic="true"></div>
+
+  <!-- Bootstrap 5.3 JS + Chart.js 4.4 -->
+  <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js" integrity="sha384-YvpcrYf0tY3lHB60NNkmXc5s9fDVZLESaAA55NDzOxhy9GkcIdslK1eN7N6jIeHz" crossorigin="anonymous"></script>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.4/dist/chart.umd.min.js"></script>
+
+  <!-- ShipScale Frontend Modules -->
+  <script type="module" src="js/app.js"></script>
+</body>
+</html>
